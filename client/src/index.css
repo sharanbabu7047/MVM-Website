@@ -1,0 +1,111 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource/poppins/500.css";
+@import "@fontsource/poppins/600.css";
+@import "@fontsource/poppins/700.css";
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Poppins", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-forest-950: #0b2d11;
+  --color-forest-900: #123f19;
+  --color-forest-800: #17491f;
+  --color-forest-700: #24602a;
+  --color-leaf-500: #5f8f3e;
+  --color-leaf-400: #7fa862;
+  --color-saffron-500: #f28a16;
+  --color-saffron-600: #dc7508;
+  --color-saffron-700: #b45a06;
+  --color-mist-50: #f8fbf3;
+  --color-mist-100: #f1f6e8;
+  --color-mist-200: #e1ebd0;
+  --color-mist-300: #cddfb6;
+  --color-ink: #1f2d22;
+  --color-ink-soft: #4a5a4d;
+
+  --animate-reveal-line: reveal-line 1s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-fade-up: fade-up 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-fade-scale: fade-scale 1.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes reveal-line {
+  0% {
+    transform: translateY(110%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-up {
+  0% {
+    opacity: 0;
+    transform: translateY(1.25rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade-scale {
+  0% {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-white);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.625;
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    color: var(--color-forest-800);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-saffron-600);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  ::selection {
+    background: var(--color-mist-300);
+    color: var(--color-forest-950);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    ::before,
+    ::after {
+      transition-duration: 0.01ms !important;
+      transition-delay: 0s !important;
+      animation-duration: 0.01ms !important;
+      animation-delay: 0s !important;
+    }
+  }
+}
