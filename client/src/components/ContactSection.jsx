@@ -362,7 +362,7 @@ export function ContactSection() {
           <h2 id="contact-title" className="mt-5 text-3xl font-semibold sm:text-4xl">
             Let’s Connect
           </h2>
-          <p className="mt-6 text-ink-soft">
+          <p className="mt-6 text-justify text-ink-soft">
             We’d love to hear from you. Reach out for enquiries, admissions or any questions.
           </p>
         </Reveal>

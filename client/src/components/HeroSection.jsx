@@ -137,7 +137,7 @@ export function HeroSection() {
               ))}
             </h1>
 
-            <p className="mt-6 max-w-md animate-fade-up text-lg text-ink-soft" style={{ animationDelay: '650ms' }}>
+            <p className="mt-6 max-w-md animate-fade-up text-justify text-lg text-ink-soft" style={{ animationDelay: '650ms' }}>
               A holistic education for the complete development of every child.
             </p>
 

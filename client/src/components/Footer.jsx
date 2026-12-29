@@ -16,7 +16,7 @@ export function Footer() {
           <a href="#home" aria-label={`${schoolConfig.fullName} — back to top`} className="inline-block">
             <img src={assets.logoWhite} alt={schoolConfig.fullName} width={900} height={301} className="h-14 w-auto" />
           </a>
-          <p className="mt-6 max-w-xs text-sm leading-relaxed">
+          <p className="mt-6 max-w-xs text-justify text-sm leading-relaxed">
             {schoolConfig.tagline}. A co-educational CBSE school managed by {schoolConfig.managedBy}.
           </p>
         </div>

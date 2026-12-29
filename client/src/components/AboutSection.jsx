@@ -22,7 +22,7 @@ export function AboutSection() {
             </RevealHeading>
 
             <Reveal delay={250}>
-              <p className="mt-6 max-w-lg text-ink-soft">
+              <p className="mt-6 max-w-lg text-justify text-ink-soft">
                 The human mind has enormous potential, and it is the duty of educators to bring out the best in each
                 child. Maharishi Vidya Mandir combines qualified teachers, an updated curriculum, technology-driven
                 teaching methodologies and personalised attention to develop positive attitudes, problem-solving skills,
@@ -57,7 +57,7 @@ export function AboutSection() {
             </p>
           </Reveal>
 
-          <Reveal delay={150} className="space-y-5 text-ink-soft">
+          <Reveal delay={150} className="space-y-5 text-justify text-ink-soft">
             <p>
               Maharishi Vidya Mandir schools have been passionately inspiring young minds since 1983, guided by this
               vision. Our school in {schoolConfig.branch} is managed by {schoolConfig.managedBy} and follows the{' '}
