@@ -51,7 +51,7 @@ export function AcademicsSection({ onApply }) {
             </RevealHeading>
 
             <Reveal delay={250}>
-              <p className="mt-6 max-w-lg text-ink-soft">
+              <p className="mt-6 max-w-lg text-justify text-ink-soft">
                 A well-rounded curriculum that encourages curiosity, builds confidence and prepares children for a
                 brighter future.
               </p>
@@ -120,7 +120,7 @@ export function AcademicsSection({ onApply }) {
           <Reveal delay={150}>
             <Eyebrow className="text-saffron-700">Stress-free learning</Eyebrow>
             <h3 className="mt-5 text-3xl font-semibold sm:text-4xl">Calm minds learn better</h3>
-            <p className="mt-6 max-w-lg text-ink-soft">
+            <p className="mt-6 max-w-lg text-justify text-ink-soft">
               A stress-free environment with Transcendental Meditation, Yoga and Pranayama as advocated by H.H.
               Maharishi Mahesh Yogi, alongside extra-curricular and co-curricular activities that let every child grow
               beyond the classroom.
@@ -138,7 +138,7 @@ export function AcademicsSection({ onApply }) {
             {CAMPUS_FACILITIES.map((item, idx) => (
               <Reveal key={item.title} as="li" delay={idx * 100} className="border-t border-mist-300 py-6">
                 <h4 className="font-display text-lg font-semibold">{item.title}</h4>
-                <p className="mt-2 text-sm text-ink-soft">{item.text}</p>
+                <p className="mt-2 text-justify text-sm text-ink-soft">{item.text}</p>
               </Reveal>
             ))}
           </ul>

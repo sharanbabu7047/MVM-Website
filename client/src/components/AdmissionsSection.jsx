@@ -141,7 +141,7 @@ export function AdmissionsSection({ onApply }) {
                 </span>
                 <div>
                   <h4 className="font-display text-lg font-semibold">Get in touch</h4>
-                  <p className="mt-1 text-ink-soft">
+                  <p className="mt-1 text-justify text-ink-soft">
                     Call us on{' '}
                     {schoolConfig.phones.map((phone, idx) => (
                       <span key={phone.href}>
@@ -165,7 +165,7 @@ export function AdmissionsSection({ onApply }) {
                 </span>
                 <div>
                   <h4 className="font-display text-lg font-semibold">Collect the application form</h4>
-                  <p className="mt-1 text-ink-soft">
+                  <p className="mt-1 text-justify text-ink-soft">
                     Application forms are available at the School Admission Office, {schoolConfig.officeHours}.
                   </p>
                 </div>
