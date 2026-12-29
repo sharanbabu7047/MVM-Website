@@ -61,7 +61,8 @@ function createRateLimiter({ windowMs = 15 * 60 * 1000, max = 5 } = {}) {
   };
 }
 
-const formRateLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
+const admissionsRateLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
+const contactRateLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
 
 // Configure Nodemailer Transport
 const transporter = nodemailer.createTransport({
@@ -95,8 +96,16 @@ const sendEmail = async (subject, text) => {
 const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
 const isValidIndianPhone = (phone) => /^(\+91|91|0)?[6-9]\d{9}$/.test(phone.replace(/[\s\-()]/g, ''));
 
+app.get('/api/health', (req, res) => {
+  res.json({
+    ok: true,
+    hasDatabaseUrl: Boolean(process.env.DATABASE_URL),
+    hasGmailConfig: Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD),
+  });
+});
+
 // API Endpoint: Admission Enquiry
-app.post('/api/admissions', formRateLimiter, async (req, res) => {
+app.post('/api/admissions', admissionsRateLimiter, async (req, res) => {
   try {
     if (req.body?._honey && String(req.body._honey).trim().length > 0) {
       return res.status(200).json({ success: true, message: 'Admission enquiry submitted successfully.' });
@@ -121,17 +130,19 @@ app.post('/api/admissions', formRateLimiter, async (req, res) => {
     }
 
     let dbSaved = false;
-    try {
-      await dbReadyPromise;
-      const insertQuery = `
-        INSERT INTO admission_enquiries (student_name, dob, grade, parent_name, phone, email, message)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
-        RETURNING id;
-      `;
-      await pool.query(insertQuery, [studentName || parentName, dob, grade, parentName, phone, email, message]);
-      dbSaved = true;
-    } catch (dbErr) {
-      console.error('Admission DB Error:', dbErr);
+    if (pool) {
+      try {
+        await dbReadyPromise;
+        const insertQuery = `
+          INSERT INTO admission_enquiries (student_name, dob, grade, parent_name, phone, email, message)
+          VALUES ($1, $2, $3, $4, $5, $6, $7)
+          RETURNING id;
+        `;
+        await pool.query(insertQuery, [studentName || parentName, dob, grade, parentName, phone, email, message]);
+        dbSaved = true;
+      } catch (dbErr) {
+        console.error('Admission DB Error:', dbErr.message || dbErr);
+      }
     }
 
     const emailSubject = `New Admission Enquiry 2027-2028 - ${parentName} (${grade})`;
@@ -160,7 +171,7 @@ Message: ${message || 'N/A'}
 });
 
 // API Endpoint: Contact / Callback Enquiry
-app.post('/api/contact', formRateLimiter, async (req, res) => {
+app.post('/api/contact', contactRateLimiter, async (req, res) => {
   try {
     if (req.body?._honey && String(req.body._honey).trim().length > 0) {
       return res.status(200).json({ success: true, message: 'Message sent successfully.' });
@@ -186,17 +197,19 @@ app.post('/api/contact', formRateLimiter, async (req, res) => {
     }
 
     let dbSaved = false;
-    try {
-      await dbReadyPromise;
-      const insertQuery = `
-        INSERT INTO contact_messages (name, phone, email, subject, message)
-        VALUES ($1, $2, $3, $4, $5)
-        RETURNING id;
-      `;
-      await pool.query(insertQuery, [name, phone, email, subject, message]);
-      dbSaved = true;
-    } catch (dbErr) {
-      console.error('Contact DB Error:', dbErr);
+    if (pool) {
+      try {
+        await dbReadyPromise;
+        const insertQuery = `
+          INSERT INTO contact_messages (name, phone, email, subject, message)
+          VALUES ($1, $2, $3, $4, $5)
+          RETURNING id;
+        `;
+        await pool.query(insertQuery, [name, phone, email, subject, message]);
+        dbSaved = true;
+      } catch (dbErr) {
+        console.error('Contact DB Error:', dbErr.message || dbErr);
+      }
     }
 
     const emailSubject = `Website Callback Request (${subject}) - ${name}`;

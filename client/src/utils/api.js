@@ -1,7 +1,7 @@
 import { schoolConfig } from '../config/school';
 
 export async function submitForm(endpoint, payload) {
-  if (payload._honey) return false;
+  if (payload._honey) return { ok: false, errorMessage: '' };
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30000);
@@ -18,11 +18,18 @@ export async function submitForm(endpoint, payload) {
     const ok = Boolean(response.ok && data && data.success === true);
     if (!ok) {
       console.warn('Enquiry not sent:', response.status, data);
+      return {
+        ok: false,
+        errorMessage: data?.message || `Server returned ${response.status}.`,
+      };
     }
-    return ok;
+    return { ok: true, errorMessage: '' };
   } catch (err) {
     console.warn('Enquiry not sent:', err);
-    return false;
+    return {
+      ok: false,
+      errorMessage: 'Network or server timeout. Please try again or email us directly.',
+    };
   } finally {
     clearTimeout(timer);
   }

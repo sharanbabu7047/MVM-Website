@@ -1,16 +1,20 @@
 const { Pool } = require('pg');
 require('dotenv').config();
 
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: {
-    rejectUnauthorized: false, // Required for managed PostgreSQL providers like Neon/Supabase
-  },
-});
+const pool = process.env.DATABASE_URL
+  ? new Pool({
+      connectionString: process.env.DATABASE_URL,
+      connectionTimeoutMillis: 4000,
+      ssl: {
+        rejectUnauthorized: false, // Required for managed PostgreSQL providers like Neon/Supabase
+      },
+    })
+  : null;
 
 let initPromise = null;
 
 const initDB = () => {
+  if (!pool) return Promise.resolve();
   if (initPromise) return initPromise;
 
   initPromise = (async () => {
@@ -61,7 +65,7 @@ const initDB = () => {
       console.log('Database initialized successfully.');
       client.release();
     } catch (error) {
-      console.error('Error initializing database:', error);
+      console.error('Error initializing database:', error.message || error);
       initPromise = null;
     }
   })();
