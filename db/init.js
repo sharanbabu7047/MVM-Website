@@ -4,7 +4,7 @@ require('dotenv').config();
 const pool = process.env.DATABASE_URL
   ? new Pool({
       connectionString: process.env.DATABASE_URL,
-      connectionTimeoutMillis: 4000,
+      connectionTimeoutMillis: 10000,
       ssl: {
         rejectUnauthorized: false, // Required for managed PostgreSQL providers like Neon/Supabase
       },
