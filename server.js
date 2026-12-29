@@ -1,7 +1,7 @@
 const express = require('express');
 const cors = require('cors');
-const nodemailer = require('nodemailer');
 const path = require('path');
+const tls = require('node:tls');
 if (!process.env.VERCEL) {
   require('dotenv').config();
 }
@@ -62,30 +62,161 @@ function createRateLimiter({ windowMs = 15 * 60 * 1000, max = 10 } = {}) {
 const admissionsRateLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
 const contactRateLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
 
-const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: {
-    user: process.env.GMAIL_USER,
-    pass: process.env.GMAIL_APP_PASSWORD,
-  },
-});
+// Zero-dependency Gmail SMTPS (port 465) fallback in case nodemailer files are stripped on serverless
+function sendViaBuiltInSmtp({ user, pass, to, subject, text, authOnly = false }) {
+  return new Promise((resolve, reject) => {
+    const socket = tls.connect({ host: 'smtp.gmail.com', port: 465, servername: 'smtp.gmail.com' });
+    socket.setTimeout(10000);
+
+    let buffer = '';
+    let step = 'greeting';
+    let settled = false;
+
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      reject(err instanceof Error ? err : new Error(String(err)));
+    };
+
+    const succeed = () => {
+      if (settled) return;
+      settled = true;
+      socket.end();
+      resolve();
+    };
+
+    const sendLine = (line) => socket.write(line + '\r\n');
+
+    socket.on('timeout', () => fail(new Error('SMTP connection timed out')));
+    socket.on('error', fail);
+
+    socket.on('data', (chunk) => {
+      buffer += chunk.toString('utf8');
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? '';
+
+      for (const line of lines) {
+        if (!line) continue;
+        // Wait for final line of multi-line SMTP reply (4th char is space)
+        if (/^\d{3}-/.test(line)) continue;
+        const match = line.match(/^(\d{3})\s(.*)$/);
+        if (!match) continue;
+
+        const code = Number(match[1]);
+        if (code >= 400) {
+          return fail(new Error(`SMTP ${code}: ${match[2]}`));
+        }
+
+        if (step === 'greeting' && code === 220) {
+          step = 'ehlo';
+          sendLine('EHLO mvmredhills.org');
+        } else if (step === 'ehlo' && code === 250) {
+          step = 'auth';
+          sendLine('AUTH LOGIN');
+        } else if (step === 'auth' && code === 334) {
+          step = 'user';
+          sendLine(Buffer.from(user, 'utf8').toString('base64'));
+        } else if (step === 'user' && code === 334) {
+          step = 'pass';
+          sendLine(Buffer.from(pass, 'utf8').toString('base64'));
+        } else if (step === 'pass' && code === 235) {
+          if (authOnly) {
+            step = 'quit';
+            sendLine('QUIT');
+          } else {
+            step = 'from';
+            sendLine(`MAIL FROM:<${user}>`);
+          }
+        } else if (step === 'from' && code === 250) {
+          step = 'rcpt';
+          sendLine(`RCPT TO:<${to}>`);
+        } else if (step === 'rcpt' && code === 250) {
+          step = 'data';
+          sendLine('DATA');
+        } else if (step === 'data' && code === 354) {
+          step = 'body';
+          const encodedSubject = `=?UTF-8?B?${Buffer.from(subject, 'utf8').toString('base64')}?=`;
+          const normalizedBody = text.replace(/\r?\n/g, '\r\n').replace(/^\./gm, '..');
+          const mime = [
+            `From: "MVM Red Hills Website" <${user}>`,
+            `To: <${to}>`,
+            `Subject: ${encodedSubject}`,
+            `Date: ${new Date().toUTCString()}`,
+            'MIME-Version: 1.0',
+            'Content-Type: text/plain; charset=utf-8',
+            'Content-Transfer-Encoding: 8bit',
+            '',
+            normalizedBody,
+            '.',
+          ].join('\r\n');
+          socket.write(mime + '\r\n');
+        } else if (step === 'body' && code === 250) {
+          step = 'quit';
+          sendLine('QUIT');
+        } else if (step === 'quit') {
+          return succeed();
+        }
+      }
+    });
+
+    socket.on('end', () => {
+      if (!settled && step === 'quit') succeed();
+      else if (!settled) fail(new Error('SMTP connection closed unexpectedly'));
+    });
+  });
+}
+
+let cachedTransporter = null;
+function getNodemailerTransporter() {
+  if (cachedTransporter !== null) return cachedTransporter;
+  try {
+    // Lazy-load so a partial serverless trace of nodemailer never crashes server startup
+    const nodemailer = require('nodemailer');
+    cachedTransporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: {
+        user: process.env.GMAIL_USER,
+        pass: process.env.GMAIL_APP_PASSWORD,
+      },
+    });
+  } catch (err) {
+    console.warn('Nodemailer unavailable, using built-in TLS SMTP fallback:', err.message);
+    cachedTransporter = false;
+  }
+  return cachedTransporter;
+}
 
 const sendEmail = async (subject, text) => {
-  if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
+  const user = process.env.GMAIL_USER;
+  const pass = process.env.GMAIL_APP_PASSWORD;
+  if (!user || !pass) {
     console.warn('Skipping email send: GMAIL_USER or GMAIL_APP_PASSWORD is not configured.');
     return { sent: false, error: 'Gmail environment variables are missing.' };
   }
+
+  const transporter = getNodemailerTransporter();
+  if (transporter) {
+    try {
+      await transporter.sendMail({
+        from: user,
+        to: user,
+        subject,
+        text,
+      });
+      console.log('Email sent successfully via nodemailer');
+      return { sent: true, error: null };
+    } catch (error) {
+      console.error('Nodemailer send error, trying built-in TLS fallback:', error.message);
+    }
+  }
+
   try {
-    await transporter.sendMail({
-      from: process.env.GMAIL_USER,
-      to: process.env.GMAIL_USER,
-      subject,
-      text,
-    });
-    console.log('Email sent successfully');
+    await sendViaBuiltInSmtp({ user, pass, to: user, subject, text });
+    console.log('Email sent successfully via built-in TLS SMTP');
     return { sent: true, error: null };
   } catch (error) {
-    console.error('Error sending email:', error);
+    console.error('SMTP fallback send error:', error);
     return { sent: false, error: error.message || 'SMTP send failed.' };
   }
 };
@@ -267,3 +398,4 @@ if (require.main === module) {
 }
 
 module.exports = app;
+module.exports._sendViaBuiltInSmtp = sendViaBuiltInSmtp;
