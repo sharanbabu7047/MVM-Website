@@ -2,7 +2,9 @@ const express = require('express');
 const cors = require('cors');
 const nodemailer = require('nodemailer');
 const path = require('path');
-require('dotenv').config();
+if (!process.env.VERCEL) {
+  require('dotenv').config();
+}
 
 const { pool, initDB } = require('./db/init');
 
@@ -13,11 +15,11 @@ app.use(cors());
 app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
-// Serve built frontend and static assets from public/
-app.use(express.static(path.join(__dirname, 'public')));
-
-// Vercel deployment fix: Restore /api prefix if Vercel stripped it
-if (process.env.VERCEL) {
+// Locally, serve built frontend and static assets from public/
+if (!process.env.VERCEL) {
+  app.use(express.static(path.join(__dirname, 'public')));
+} else {
+  // Restore /api prefix if Vercel stripped it
   app.use((req, res, next) => {
     if (req.url && !req.url.startsWith('/api')) {
       req.url = '/api' + req.url;
@@ -26,11 +28,8 @@ if (process.env.VERCEL) {
   });
 }
 
-// Kick off initial DB table/column check on startup (non-blocking)
-initDB();
-
 // Lightweight sliding-window IP rate limiter for form endpoints
-function createRateLimiter({ windowMs = 15 * 60 * 1000, max = 5 } = {}) {
+function createRateLimiter({ windowMs = 15 * 60 * 1000, max = 10 } = {}) {
   const hits = new Map();
 
   return (req, res, next) => {
@@ -50,7 +49,6 @@ function createRateLimiter({ windowMs = 15 * 60 * 1000, max = 5 } = {}) {
     timestamps.push(now);
     hits.set(ip, timestamps);
 
-    // Prevent unbounded growth across long-lived processes
     if (hits.size > 2000) {
       for (const [key, list] of hits.entries()) {
         if (list.every((ts) => ts <= windowStart)) hits.delete(key);
@@ -64,7 +62,6 @@ function createRateLimiter({ windowMs = 15 * 60 * 1000, max = 5 } = {}) {
 const admissionsRateLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
 const contactRateLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
 
-// Configure Nodemailer Transport
 const transporter = nodemailer.createTransport({
   service: 'gmail',
   auth: {
@@ -76,7 +73,7 @@ const transporter = nodemailer.createTransport({
 const sendEmail = async (subject, text) => {
   if (!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) {
     console.warn('Skipping email send: GMAIL_USER or GMAIL_APP_PASSWORD is not configured.');
-    return false;
+    return { sent: false, error: 'Gmail environment variables are missing.' };
   }
   try {
     await transporter.sendMail({
@@ -86,10 +83,10 @@ const sendEmail = async (subject, text) => {
       text,
     });
     console.log('Email sent successfully');
-    return true;
+    return { sent: true, error: null };
   } catch (error) {
     console.error('Error sending email:', error);
-    return false;
+    return { sent: false, error: error.message || 'SMTP send failed.' };
   }
 };
 
@@ -111,13 +108,13 @@ app.post('/api/admissions', admissionsRateLimiter, async (req, res) => {
       return res.status(200).json({ success: true, message: 'Admission enquiry submitted successfully.' });
     }
 
-    const studentName = String(req.body.student_name || req.body.name || '').trim();
-    const parentName = String(req.body.parent_name || req.body.name || '').trim();
-    const grade = String(req.body.grade_interest || req.body.className || req.body.class || '').trim();
-    const phone = String(req.body.phone || '').trim();
-    const email = String(req.body.email || '').trim();
-    const message = String(req.body.message || '').trim();
-    const dob = req.body.dob ? String(req.body.dob).trim() : null;
+    const studentName = String(req.body?.student_name || req.body?.name || '').trim();
+    const parentName = String(req.body?.parent_name || req.body?.name || '').trim();
+    const grade = String(req.body?.grade_interest || req.body?.className || req.body?.class || '').trim();
+    const phone = String(req.body?.phone || '').trim();
+    const email = String(req.body?.email || '').trim();
+    const message = String(req.body?.message || '').trim();
+    const dob = req.body?.dob ? String(req.body.dob).trim() : null;
 
     if (!parentName || parentName.length < 2 || !grade || !phone || !email) {
       return res.status(400).json({ success: false, message: 'Please fill in all required fields.' });
@@ -143,7 +140,7 @@ Message: ${message || 'N/A'}
     `.trim();
 
     const saveDb = async () => {
-      if (!pool) return false;
+      if (!pool) return { saved: false, error: 'DATABASE_URL not configured.' };
       try {
         await initDB();
         const insertQuery = `
@@ -152,23 +149,26 @@ Message: ${message || 'N/A'}
           RETURNING id;
         `;
         await pool.query(insertQuery, [studentName || parentName, dob, grade, parentName, phone, email, message]);
-        return true;
+        return { saved: true, error: null };
       } catch (dbErr) {
         console.error('Admission DB Error:', dbErr.message || dbErr);
-        return false;
+        return { saved: false, error: dbErr.message || 'Database insert failed.' };
       }
     };
 
-    const [dbSaved, emailSent] = await Promise.all([saveDb(), sendEmail(emailSubject, emailText)]);
+    const [dbRes, emailRes] = await Promise.all([saveDb(), sendEmail(emailSubject, emailText)]);
 
-    if (!dbSaved && !emailSent) {
-      return res.status(500).json({ success: false, message: 'Unable to submit enquiry right now.' });
+    if (!dbRes.saved && !emailRes.sent) {
+      return res.status(500).json({
+        success: false,
+        message: emailRes.error || dbRes.error || 'Unable to submit enquiry right now.',
+      });
     }
 
     return res.status(201).json({ success: true, message: 'Admission enquiry submitted successfully.' });
   } catch (error) {
     console.error('Admission API Error:', error);
-    return res.status(500).json({ success: false, message: 'Internal Server Error' });
+    return res.status(500).json({ success: false, message: error.message || 'Internal Server Error' });
   }
 });
 
@@ -179,11 +179,11 @@ app.post('/api/contact', contactRateLimiter, async (req, res) => {
       return res.status(200).json({ success: true, message: 'Message sent successfully.' });
     }
 
-    const name = String(req.body.name || req.body.contact_name || '').trim();
-    const phone = String(req.body.phone || '').trim();
-    const email = String(req.body.email || req.body.contact_email || '').trim();
-    const subject = String(req.body.subject || 'General enquiry').trim();
-    const message = String(req.body.message || req.body.contact_message || '').trim();
+    const name = String(req.body?.name || req.body?.contact_name || '').trim();
+    const phone = String(req.body?.phone || '').trim();
+    const email = String(req.body?.email || req.body?.contact_email || '').trim();
+    const subject = String(req.body?.subject || 'General enquiry').trim();
+    const message = String(req.body?.message || req.body?.contact_message || '').trim();
 
     if (!name || name.length < 2 || !phone || !email || !subject || !message) {
       return res.status(400).json({ success: false, message: 'Please fill in all required fields.' });
@@ -211,7 +211,7 @@ ${message}
     `.trim();
 
     const saveDb = async () => {
-      if (!pool) return false;
+      if (!pool) return { saved: false, error: 'DATABASE_URL not configured.' };
       try {
         await initDB();
         const insertQuery = `
@@ -220,32 +220,47 @@ ${message}
           RETURNING id;
         `;
         await pool.query(insertQuery, [name, phone, email, subject, message]);
-        return true;
+        return { saved: true, error: null };
       } catch (dbErr) {
         console.error('Contact DB Error:', dbErr.message || dbErr);
-        return false;
+        return { saved: false, error: dbErr.message || 'Database insert failed.' };
       }
     };
 
-    const [dbSaved, emailSent] = await Promise.all([saveDb(), sendEmail(emailSubject, emailText)]);
+    const [dbRes, emailRes] = await Promise.all([saveDb(), sendEmail(emailSubject, emailText)]);
 
-    if (!dbSaved && !emailSent) {
-      return res.status(500).json({ success: false, message: 'Unable to send message right now.' });
+    if (!dbRes.saved && !emailRes.sent) {
+      return res.status(500).json({
+        success: false,
+        message: emailRes.error || dbRes.error || 'Unable to send message right now.',
+      });
     }
 
     return res.status(201).json({ success: true, message: 'Message sent successfully.' });
   } catch (error) {
     console.error('Contact API Error:', error);
-    return res.status(500).json({ success: false, message: 'Internal Server Error' });
+    return res.status(500).json({ success: false, message: error.message || 'Internal Server Error' });
   }
 });
 
-// Fallback route to serve React index.html
-app.get(/.*/, (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+// Locally, serve SPA index.html for unknown routes
+if (!process.env.VERCEL) {
+  app.get(/.*/, (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'index.html'));
+  });
+}
+
+// Always return JSON on unhandled Express errors instead of HTML 500
+app.use((err, req, res, next) => {
+  console.error('Unhandled Express Error:', err);
+  res.status(err.status || 500).json({
+    success: false,
+    message: err.message || 'Internal Server Error',
+  });
 });
 
 if (require.main === module) {
+  initDB();
   app.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
   });

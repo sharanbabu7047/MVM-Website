@@ -1,5 +1,7 @@
 const { Pool } = require('pg');
-require('dotenv').config();
+if (!process.env.VERCEL) {
+  require('dotenv').config();
+}
 
 const pool = process.env.DATABASE_URL
   ? new Pool({
@@ -10,6 +12,12 @@ const pool = process.env.DATABASE_URL
       },
     })
   : null;
+
+if (pool) {
+  pool.on('error', (err) => {
+    console.error('Unexpected PostgreSQL pool error:', err.message || err);
+  });
+}
 
 let initPromise = null;
 
