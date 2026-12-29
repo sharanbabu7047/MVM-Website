@@ -363,7 +363,7 @@ export function FormField({ id, label, error, required, children }) {
   );
 }
 
-export function SubmissionResult({ sent, mailtoHref, children }) {
+export function SubmissionResult({ sent, errorMessage, mailtoHref, children }) {
   const headingRef = useRef(null);
   useEffect(() => {
     headingRef.current?.focus();
@@ -385,7 +385,7 @@ export function SubmissionResult({ sent, mailtoHref, children }) {
       <p className="mx-auto mt-3 max-w-sm text-ink-soft">
         {sent
           ? 'Thank you. Your enquiry has been sent to the school.'
-          : 'Something went wrong on the way. You can send the same details from your email app instead.'}
+          : errorMessage || 'Something went wrong on the way. You can send the same details from your email app instead.'}
       </p>
       {!sent && (
         <>

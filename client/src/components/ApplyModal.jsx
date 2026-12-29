@@ -39,6 +39,7 @@ function ApplyForm({ onClose }) {
   const [errors, setErrors] = useState({});
   const [touchedSubmit, setTouchedSubmit] = useState(false);
   const [status, setStatus] = useState('editing');
+  const [errorMessage, setErrorMessage] = useState('');
   const honeyRef = useRef(null);
 
   const handleChange = (field) => (e) => {
@@ -74,7 +75,8 @@ function ApplyForm({ onClose }) {
     }
 
     setStatus('sending');
-    const ok = await submitForm('/api/admissions', {
+    setErrorMessage('');
+    const result = await submitForm('/api/admissions', {
       parent_name: form.name.trim(),
       student_name: form.name.trim(),
       phone: form.phone.trim(),
@@ -84,7 +86,8 @@ function ApplyForm({ onClose }) {
       _honey: honeyRef.current?.value ?? '',
     });
 
-    setStatus(ok ? 'sent' : 'failed');
+    setErrorMessage(result.errorMessage);
+    setStatus(result.ok ? 'sent' : 'failed');
   };
 
   const a11yProps = (field) => ({
@@ -103,7 +106,7 @@ function ApplyForm({ onClose }) {
     ]);
 
     return (
-      <SubmissionResult sent={status === 'sent'} mailtoHref={mailto}>
+      <SubmissionResult sent={status === 'sent'} errorMessage={errorMessage} mailtoHref={mailto}>
         {status === 'failed' && (
           <button type="button" onClick={() => setStatus('editing')} className={buttonClass('outline')}>
             Back to the form

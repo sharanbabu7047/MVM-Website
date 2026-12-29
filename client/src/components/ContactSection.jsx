@@ -52,6 +52,7 @@ function EnquiryForm() {
   const [errors, setErrors] = useState({});
   const [touchedSubmit, setTouchedSubmit] = useState(false);
   const [status, setStatus] = useState('editing');
+  const [errorMessage, setErrorMessage] = useState('');
   const honeyRef = useRef(null);
 
   const handleChange = (field) => (e) => {
@@ -87,7 +88,8 @@ function EnquiryForm() {
     }
 
     setStatus('sending');
-    const ok = await submitForm('/api/contact', {
+    setErrorMessage('');
+    const result = await submitForm('/api/contact', {
       name: form.name.trim(),
       phone: form.phone.trim(),
       email: form.email.trim(),
@@ -96,7 +98,8 @@ function EnquiryForm() {
       _honey: honeyRef.current?.value ?? '',
     });
 
-    setStatus(ok ? 'sent' : 'failed');
+    setErrorMessage(result.errorMessage);
+    setStatus(result.ok ? 'sent' : 'failed');
   };
 
   const a11yProps = (field) => ({
@@ -115,7 +118,7 @@ function EnquiryForm() {
     ]);
 
     return (
-      <SubmissionResult sent={status === 'sent'} mailtoHref={mailto}>
+      <SubmissionResult sent={status === 'sent'} errorMessage={errorMessage} mailtoHref={mailto}>
         <button
           type="button"
           onClick={() => {
