@@ -1,4 +1,6 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "public",
   "functions": {
     "api/index.js": {
       "includeFiles": "node_modules/nodemailer/**"
@@ -10,20 +12,8 @@
       "destination": "/api/index.js"
     },
     {
-      "source": "/assets/(.*)",
-      "destination": "/public/assets/$1"
-    },
-    {
-      "source": "/images/(.*)",
-      "destination": "/public/images/$1"
-    },
-    {
-      "source": "/favicon.png",
-      "destination": "/public/favicon.png"
-    },
-    {
-      "source": "/(.*)",
-      "destination": "/public/index.html"
+      "source": "/((?!api/|assets/|images/|favicon\\.png).*)",
+      "destination": "/index.html"
     }
   ]
 }
