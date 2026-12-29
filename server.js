@@ -26,8 +26,8 @@ if (process.env.VERCEL) {
   });
 }
 
-// Ensure database tables/columns are initialized
-const dbReadyPromise = initDB();
+// Kick off initial DB table/column check on startup (non-blocking)
+initDB();
 
 // Lightweight sliding-window IP rate limiter for form endpoints
 function createRateLimiter({ windowMs = 15 * 60 * 1000, max = 5 } = {}) {
@@ -129,22 +129,6 @@ app.post('/api/admissions', admissionsRateLimiter, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Please enter a valid email address.' });
     }
 
-    let dbSaved = false;
-    if (pool) {
-      try {
-        await dbReadyPromise;
-        const insertQuery = `
-          INSERT INTO admission_enquiries (student_name, dob, grade, parent_name, phone, email, message)
-          VALUES ($1, $2, $3, $4, $5, $6, $7)
-          RETURNING id;
-        `;
-        await pool.query(insertQuery, [studentName || parentName, dob, grade, parentName, phone, email, message]);
-        dbSaved = true;
-      } catch (dbErr) {
-        console.error('Admission DB Error:', dbErr.message || dbErr);
-      }
-    }
-
     const emailSubject = `New Admission Enquiry 2027-2028 - ${parentName} (${grade})`;
     const emailText = `
 New Admission Enquiry Received (MVM Red Hills):
@@ -157,7 +141,25 @@ Mobile Number: ${phone}
 Email Address: ${email}
 Message: ${message || 'N/A'}
     `.trim();
-    const emailSent = await sendEmail(emailSubject, emailText);
+
+    const saveDb = async () => {
+      if (!pool) return false;
+      try {
+        await initDB();
+        const insertQuery = `
+          INSERT INTO admission_enquiries (student_name, dob, grade, parent_name, phone, email, message)
+          VALUES ($1, $2, $3, $4, $5, $6, $7)
+          RETURNING id;
+        `;
+        await pool.query(insertQuery, [studentName || parentName, dob, grade, parentName, phone, email, message]);
+        return true;
+      } catch (dbErr) {
+        console.error('Admission DB Error:', dbErr.message || dbErr);
+        return false;
+      }
+    };
+
+    const [dbSaved, emailSent] = await Promise.all([saveDb(), sendEmail(emailSubject, emailText)]);
 
     if (!dbSaved && !emailSent) {
       return res.status(500).json({ success: false, message: 'Unable to submit enquiry right now.' });
@@ -196,22 +198,6 @@ app.post('/api/contact', contactRateLimiter, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Message must be at least 10 characters.' });
     }
 
-    let dbSaved = false;
-    if (pool) {
-      try {
-        await dbReadyPromise;
-        const insertQuery = `
-          INSERT INTO contact_messages (name, phone, email, subject, message)
-          VALUES ($1, $2, $3, $4, $5)
-          RETURNING id;
-        `;
-        await pool.query(insertQuery, [name, phone, email, subject, message]);
-        dbSaved = true;
-      } catch (dbErr) {
-        console.error('Contact DB Error:', dbErr.message || dbErr);
-      }
-    }
-
     const emailSubject = `Website Callback Request (${subject}) - ${name}`;
     const emailText = `
 New Callback / Enquiry Request Received (MVM Red Hills):
@@ -223,7 +209,25 @@ Enquiry About: ${subject}
 Message:
 ${message}
     `.trim();
-    const emailSent = await sendEmail(emailSubject, emailText);
+
+    const saveDb = async () => {
+      if (!pool) return false;
+      try {
+        await initDB();
+        const insertQuery = `
+          INSERT INTO contact_messages (name, phone, email, subject, message)
+          VALUES ($1, $2, $3, $4, $5)
+          RETURNING id;
+        `;
+        await pool.query(insertQuery, [name, phone, email, subject, message]);
+        return true;
+      } catch (dbErr) {
+        console.error('Contact DB Error:', dbErr.message || dbErr);
+        return false;
+      }
+    };
+
+    const [dbSaved, emailSent] = await Promise.all([saveDb(), sendEmail(emailSubject, emailText)]);
 
     if (!dbSaved && !emailSent) {
       return res.status(500).json({ success: false, message: 'Unable to send message right now.' });
